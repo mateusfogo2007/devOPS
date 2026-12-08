@@ -1,0 +1,45 @@
+name: DevSecOps Pipeline (SAST & Container Scan)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  sast-and-dependencies:
+    name: SAST, Secrets e Dependencias (Trivy FS)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do Codigo
+        uses: actions/checkout@v4
+
+      - name: Scan de Vulnerabilidades, Segredos e Misconfig (SAST)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          scanners: 'vuln,secret,misconfig'
+          format: 'table'
+          severity: 'CRITICAL,HIGH,MEDIUM'
+          exit-code: '0'
+
+  container-security-scan:
+    name: Build e Scan de Imagem Docker
+    runs-on: ubuntu-latest
+    needs: sast-and-dependencies
+    steps:
+      - name: Checkout do Codigo
+        uses: actions/checkout@v4
+
+      - name: Build da Imagem Docker para Analise
+        run: docker build -t taskmanager:devsecops-scan .
+
+      - name: Scan de Vulnerabilidades no Conteiner (Trivy Image)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'taskmanager:devsecops-scan'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '0'
