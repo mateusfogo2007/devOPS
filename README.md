@@ -62,7 +62,7 @@ O pipeline (`.github/workflows/cd.yml`) realiza o deploy automatizado da aplica�
 3. **Deploy:** Atualiza os serviços no ambiente de destino e executa a reinicialização dos containers via `docker compose`.
 4. **Validação:** Realiza a verificação de saúde (*health check*) garantindo que a nova versão está respondendo em `http://localhost:8080/health`.
 
----
+   ---
 
 ## Arquitetura da Solucao e Pipeline DevSecOps (A3)
 
@@ -96,7 +96,7 @@ docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d -
 - **Health Check:** `http://localhost:8080/health`
 - **Metricas Prometheus (Raw):** `http://localhost:8080/actuator/prometheus`
 - **Prometheus UI:** `http://localhost:9090`
-- **Grafana Dashboard:** `http://localhost:3000` (Usuario: `admin` | Senha: `admin`)
+- - **Grafana Dashboard:** `http://localhost:3000` (Usuario e senha definidos no `.env`: `GRAFANA_ADMIN_USER` e `GRAFANA_ADMIN_PASSWORD`)
 
 ## Seguranca e Gestao de Riscos
 
