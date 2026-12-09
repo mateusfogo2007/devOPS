@@ -1,0 +1,73 @@
+name: Teste da Observabilidade
+
+# Sobe API + banco + Prometheus + Grafana e confere se o monitoramento funciona.
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  observabilidade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Criar .env temporario
+        run: |
+          echo "DB_NAME=taskdb" > .env
+          echo "DB_USER=ci_user" >> .env
+          echo "DB_PASSWORD=$(openssl rand -hex 16)" >> .env
+          echo "GRAFANA_ADMIN_USER=admin" >> .env
+          echo "GRAFANA_ADMIN_PASSWORD=$(openssl rand -hex 16)" >> .env
+
+      - name: Validar arquivos de configuracao
+        run: |
+          jq empty observability/grafana/provisioning/dashboards/taskmanager-dashboard.json
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/observability:/cfg:ro" prom/prometheus:v2.55.1 \
+            check config /cfg/prometheus.yml
+          docker compose -f docker-compose.yml -f docker-compose.observability.yml config --quiet
+
+      - name: Subir a stack completa
+        run: docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d --build --wait --wait-timeout 240
+
+      - name: Testar endpoint /health
+        run: curl -fsS http://localhost:8080/health | grep -q '"UP"'
+
+      - name: Grafana carregou o datasource e o dashboard
+        run: |
+          set -a; . ./.env; set +a
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/health && break; sleep 2; done
+          curl -fsS -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
+            http://localhost:3000/api/datasources/uid/prometheus/health | grep -q '"OK"'
+          curl -fsS -u "$GRAFANA_ADMIN_USER:$GRAFANA_ADMIN_PASSWORD" \
+            http://localhost:3000/api/dashboards/uid/task-manager-a3 | grep -q 'Observabilidade A3'
+          echo "Grafana ok"
+
+      - name: Prometheus coletando metricas da API
+        run: |
+          if ! grep -q micrometer-registry-prometheus pom.xml; then
+            echo "::warning::pom.xml ainda sem Actuator/Micrometer (parte do Membro 2). Pulando teste de metricas."
+            exit 0
+          fi
+          for i in $(seq 1 30); do
+            curl -s 'http://localhost:9090/api/v1/query?query=up{job="task-manager-api"}' | grep -q '"value":\[[0-9.]*,"1"\]' && break
+            sleep 3
+          done
+          for i in $(seq 1 20); do curl -s http://localhost:8080/health > /dev/null; done
+          for i in $(seq 1 5); do curl -s http://localhost:8080/rota-inexistente > /dev/null; done
+          sleep 12
+          curl -fsS 'http://localhost:9090/api/v1/query?query=http_server_requests_seconds_count' | grep -q '"/health"'
+          echo "Prometheus ok"
+
+      - name: Mostrar logs se falhar
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.observability.yml logs --no-color
+
+      - name: Derrubar tudo
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.observability.yml down -v
