@@ -24,7 +24,7 @@ jobs:
 
       - name: Run Trivy FS Scan (SAST, Secrets e Misconfig)
         run: |
-          trivy fs --scanners vuln,secret,misconfig --severity CRITICAL,HIGH --exit-code 0 --format table .
+          trivy fs --offline-scan --scanners vuln,secret,misconfig --severity CRITICAL,HIGH --exit-code 0 --format table .
 
   trivy-image-scan:
     name: Build e Scan de Imagem Docker
