@@ -2,45 +2,51 @@ name: DevSecOps Pipeline (SAST & Container Scan)
 
 on:
   push:
-    branches: [ main, "feature/**" ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: read
-  security-events: write
 
 jobs:
-  trivy-fs-scan:
+  sast-and-dependencies:
     name: SAST, Secrets e Dependencias (Trivy FS)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
+      - name: Checkout do Codigo
         uses: actions/checkout@v4
 
-      - name: Install Trivy
+      - name: Scan de Vulnerabilidades, Segredos e Misconfig (SAST)
         run: |
-          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          docker run --rm -v "$PWD":/src -w /src aquasec/trivy:0.58.1 \
+            fs --scanners vuln,secret,misconfig \
+            --severity CRITICAL,HIGH,MEDIUM \
+            --exit-code 0 --format table .
 
-      - name: Run Trivy FS Scan (SAST, Secrets e Misconfig)
-        run: |
-          trivy fs --offline-scan --scanners vuln,secret,misconfig --severity CRITICAL,HIGH --exit-code 0 --format table .
-
-  trivy-image-scan:
+  container-security-scan:
     name: Build e Scan de Imagem Docker
-    needs: trivy-fs-scan
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
+      - name: Checkout do Codigo
         uses: actions/checkout@v4
 
-      - name: Install Trivy
+      - name: Build da Imagem Docker (com retry)
         run: |
-          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+          for i in 1 2 3; do
+            echo "Tentativa $i de 3..."
+            if docker build -t taskmanager:devsecops-scan .; then
+              exit 0
+            fi
+            sleep $((i*30))
+          done
+          exit 1
 
-      - name: Build Docker Image
-        run: docker build -t task-manager:scan .
-
-      - name: Run Trivy Container Image Scan
+      - name: Scan de Vulnerabilidades no Conteiner (Trivy Image)
         run: |
-          trivy image --severity CRITICAL,HIGH --exit-code 0 --format table task-manager:scan
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.58.1 \
+            image --severity CRITICAL,HIGH --exit-code 0 \
+            --format table taskmanager:devsecops-scan
