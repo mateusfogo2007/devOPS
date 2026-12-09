@@ -18,15 +18,13 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Run Trivy vulnerability and secret scanner
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          scanners: 'vuln,secret,misconfig'
-          severity: 'CRITICAL,HIGH'
-          exit-code: '0'
-          format: 'table'
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+
+      - name: Run Trivy FS Scan (SAST, Secrets e Misconfig)
+        run: |
+          trivy fs --scanners vuln,secret,misconfig --severity CRITICAL,HIGH --exit-code 0 --format table .
 
   trivy-image-scan:
     name: Build e Scan de Imagem Docker
@@ -36,13 +34,13 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sudo sh -s -- -b /usr/local/bin
+
       - name: Build Docker Image
         run: docker build -t task-manager:scan .
 
       - name: Run Trivy Container Image Scan
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: 'task-manager:scan'
-          severity: 'CRITICAL,HIGH'
-          exit-code: '0'
-          format: 'table'
+        run: |
+          trivy image --severity CRITICAL,HIGH --exit-code 0 --format table task-manager:scan
