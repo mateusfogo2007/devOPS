@@ -61,3 +61,45 @@ O pipeline (`.github/workflows/cd.yml`) realiza o deploy automatizado da aplica�
 2. **Build e Registry:** Gera a nova imagem Docker da aplicação e publica no registro de contêineres.
 3. **Deploy:** Atualiza os serviços no ambiente de destino e executa a reinicialização dos containers via `docker compose`.
 4. **Validação:** Realiza a verificação de saúde (*health check*) garantindo que a nova versão está respondendo em `http://localhost:8080/health`.
+
+   ---
+
+## Arquitetura da Solucao e Pipeline DevSecOps (A3)
+
+```text
+[ Commit / PR ] -> [ CI: Build & Testes Maven ]
+                          |
+                          v
+            [ DevSecOps: Trivy SAST & Secrets ]
+                          |
+                          v
+      [ Build Imagem Docker + Trivy Container Scan ]
+                          |
+                          v
+          [ CD: Publicacao GHCR / Deploy Local ]
+                          |
+                          v
+ [ App Spring Boot (/actuator/prometheus) -> Prometheus -> Grafana ]
+```
+
+## Execucao Local com Stack de Observabilidade
+
+Para subir a aplicacao, banco PostgreSQL, Prometheus e Grafana juntos:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d --build
+```
+
+### URLs de Acesso
+
+- **API Task Manager:** `http://localhost:8080/tasks`
+- **Health Check:** `http://localhost:8080/health`
+- **Metricas Prometheus (Raw):** `http://localhost:8080/actuator/prometheus`
+- **Prometheus UI:** `http://localhost:9090`
+- - **Grafana Dashboard:** `http://localhost:3000` (Usuario e senha definidos no `.env`: `GRAFANA_ADMIN_USER` e `GRAFANA_ADMIN_PASSWORD`)
+
+## Seguranca e Gestao de Riscos
+
+- Pipeline DevSecOps: `.github/workflows/devsecops.yml`
+- Analise de Riscos e Post-Mortem: `docs/ANALISE_RISCOS_POSTMORTEM.md`
+- Procedimento de Rollback: `docs/ROLLBACK_PROCEDURE.md`
